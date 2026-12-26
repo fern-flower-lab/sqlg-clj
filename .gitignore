@@ -5,5 +5,5 @@
 /*.properties
 .lein*
 /*~
-*.md
 pom.xml*
+.DS_Store

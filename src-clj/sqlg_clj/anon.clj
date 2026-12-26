@@ -10,7 +10,7 @@
 (defmacro __
   "Starts a anonymous traversal."
   [xs & body]
-   `(-> (apply ~(symbol (str "sqlg-clj.core.anon/__" (name (first xs)))) ~(vec (rest xs))) ~@body))
+   `(-> (apply ~(symbol (str "sqlg-clj.anon/__" (name (first xs)))) ~(vec (rest xs))) ~@body))
 
 (defn __add-E
   [label-or-traversal]
@@ -356,7 +356,7 @@
   (org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__/properties (util/keywords-to-str-array ks)))
 
 (defn __property
-  [args]
+  [& args]
   (if (instance? VertexProperty$Cardinality (first args))
     (if (= (clojure.core/count args) 3)
       (org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__/property ^VertexProperty$Cardinality (first args) (util/cast-param (second args)) (nth args 2) (into-array []))
@@ -395,8 +395,12 @@
 
 (defn __select
   ([arg1]
-   (if (instance? Column arg1)
+   (cond
+     (instance? Column arg1)
      (org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__/select ^Column arg1)
+     (instance? Traversal arg1)
+     (org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__/select ^Traversal arg1)
+     :else
      (org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__/select ^String (util/cast-param arg1))))
   ([arg1 & args]
    (if (instance? Pop arg1)
@@ -404,7 +408,7 @@
        (if (instance? Traversal (first args))
          (org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__/select ^Pop arg1 ^Traversal (first args))
                      (org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__/select ^Pop arg1 ^String (util/cast-param (first args))))
-       (org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__/select ^Pop arg1 (util/cast-param (first args)) (util/cast-param (second args)) (util/keywords-to-str-array (take-last 2 args))))
+       (org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__/select ^Pop arg1 (util/cast-param (first args)) (util/cast-param (second args)) (util/keywords-to-str-array (clojure.core/drop 2 args))))
      (org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__/select ^String (util/cast-param arg1) (util/cast-param (first args)) (util/keywords-to-str-array (rest args))))))
 
 (defn __side-effect

@@ -8,63 +8,170 @@ image:https://img.shields.io/github/v/tag/fern-flower-lab/sqlg-clj?style=for-the
 image:https://img.shields.io/github/last-commit/fern-flower-lab/sqlg-clj?style=for-the-badge[GitHub last commit]
 image:https://img.shields.io/github/v/release/fern-flower-lab/sqlg-clj?style=for-the-badge[GitHub release (latest by date)]
 
-WARNING: Origin's library uses J17 for releases (at least for 3.0.x versions), so independently on this Clojure library build you will be forced to use that version too.
+WARNING: sqlg 3.x needs Java 17 or newer, so your project does too.
+
+NOTE: Coming from 0.1.0? Read <<migrating-from-0-1-0>> first. Version 0.2.0 no longer bundles the database dialects.
 
 == Installation
 
-Add this dependency to your project.clj:
+Add the library and the dialect for your database. With Leiningen:
 
 [source,clojure]
 ----
-[ai.z7/sqlg-clj "0.1.0"]
+[ai.z7/sqlg-clj "0.2.0"]
+[org.umlg/sqlg-postgres-dialect "3.1.6"]
 ----
 
-This library supports multiple versions of the SQLG library. To specify which version you want to use, activate the appropriate profile:
+With deps.edn:
 
-For SQLG 3.1.1 (latest):
+[source,clojure]
+----
+{:deps {ai.z7/sqlg-clj                 {:mvn/version "0.2.0"}
+        org.umlg/sqlg-postgres-dialect {:mvn/version "3.1.6"}}}
+----
+
+There is more for deps.edn users in <<using-deps-edn>>.
+
+The library brings sqlg 3.1.6 and its C3P0 connection pool. The dialect is yours to choose:
+
+[cols="1,3,3"]
+|===
+|Database |Leiningen |deps.edn
+
+|PostgreSQL
+|`[org.umlg/sqlg-postgres-dialect "3.1.6"]`
+|`org.umlg/sqlg-postgres-dialect {:mvn/version "3.1.6"}`
+
+|MySQL
+|`[org.umlg/sqlg-mysql-dialect "3.1.6"]`
+|`org.umlg/sqlg-mysql-dialect {:mvn/version "3.1.6"}`
+
+|MariaDB
+|`[org.umlg/sqlg-mariadb-dialect "3.1.6"]`
+|`org.umlg/sqlg-mariadb-dialect {:mvn/version "3.1.6"}`
+
+|HSQLDB
+|`[org.umlg/sqlg-hsqldb-dialect "3.1.6"]`
+|`org.umlg/sqlg-hsqldb-dialect {:mvn/version "3.1.6"}`
+
+|H2
+|`[org.umlg/sqlg-h2-dialect "3.1.6"]`
+|`org.umlg/sqlg-h2-dialect {:mvn/version "3.1.6"}`
+
+|MSSQL
+|`[org.umlg/sqlg-mssqlserver-dialect "3.0.4"]`
+|`org.umlg/sqlg-mssqlserver-dialect {:mvn/version "3.0.4"}`
+|===
+
+You can ask the library for the right line at the REPL:
+
+[source,clojure]
+----
+user=> (require '[sqlg-clj.config :as c])
+user=> (:lein (c/dialect-dependency :postgresql))
+"[org.umlg/sqlg-postgres-dialect \"3.1.6\"]"
+----
+
+CAUTION: Only PostgreSQL with C3P0 is tested by this library, and H2 is used for its no-setup test run. The other dialects are untested here. You are warned.
+
+CAUTION: Upstream released no MSSQL dialect after 3.0.4. Use MSSQL on the 3.0.4 line (see <<staying-on-an-older-sqlg>>). Pairing the 3.0.4 dialect with sqlg 3.1.x is untested, and opening the graph that way needs `{:allow-version-mismatch? true}`.
+
+sqlg also publishes a Hikari pool, `org.umlg/sqlg-hikari`. To use it, exclude `org.umlg/sqlg-c3p0` from this library and add `sqlg-hikari` at your sqlg version. This library's tests do not cover it.
+
+[[staying-on-an-older-sqlg]]
+=== Staying on an older sqlg
+
+The library works with sqlg 2.1.6, 3.0.1, 3.0.4, 3.1.1 and 3.1.6. If your project already runs on one of the older versions, keep it there by pinning sqlg in your own project. All three artifacts must have the same version:
+
+[source,clojure]
+----
+:managed-dependencies [[org.umlg/sqlg-core "3.0.4"]
+                       [org.umlg/sqlg-c3p0 "3.0.4"]
+                       [org.umlg/sqlg-postgres-dialect "3.0.4"]]
+
+:dependencies [[ai.z7/sqlg-clj "0.2.0"]
+               [org.umlg/sqlg-postgres-dialect]]
+----
+
+With deps.edn, list all three as top-level dependencies; see <<using-deps-edn>>.
+
+sqlg 2.1.6 declares Guava as an open version range. Pin it too, for example `[com.google.guava/guava "31.1-jre"]`, to keep your builds repeatable.
+
+[[using-deps-edn]]
+=== Using deps.edn
+
+Everything above works with the Clojure CLI. The helper functions and the error messages give the deps.edn form of each dependency next to the Leiningen one:
+
+[source,clojure]
+----
+user=> (:deps-edn (c/dialect-dependency :postgresql))
+"org.umlg/sqlg-postgres-dialect {:mvn/version \"3.1.6\"}"
+----
+
+To stay on an older sqlg, name `sqlg-core`, `sqlg-c3p0` and the dialect at that version at the top level of `:deps`. Top-level dependencies always win over the versions a library brings, so nothing else is needed:
+
+[source,clojure]
+----
+{:deps {ai.z7/sqlg-clj                 {:mvn/version "0.2.0"}
+        org.umlg/sqlg-core             {:mvn/version "3.0.4"}
+        org.umlg/sqlg-c3p0             {:mvn/version "3.0.4"}
+        org.umlg/sqlg-postgres-dialect {:mvn/version "3.0.4"}}}
+----
+
+On sqlg 2.1.6 add `com.google.guava/guava {:mvn/version "31.1-jre"}` to that list as well.
+
+Aliases let one project use different databases, for example PostgreSQL in production and in-memory H2 for tests:
+
+[source,clojure]
+----
+{:deps    {ai.z7/sqlg-clj {:mvn/version "0.2.0"}}
+ :aliases {:postgres {:extra-deps {org.umlg/sqlg-postgres-dialect {:mvn/version "3.1.6"}}}
+           :h2       {:extra-deps {org.umlg/sqlg-h2-dialect {:mvn/version "3.1.6"}}}}}
+----
+
 [source,shell]
 ----
-lein with-profile +lib-3.1.1 <command>
+clojure -M:postgres -m my.app
+clojure -M:h2 -m my.app-test
 ----
 
-For SQLG 3.0.4:
-[source,shell]
-----
-lein with-profile +lib-3.0.4 <command>
-----
+Start without an alias and opening a graph fails with the `missing-dialect` error, which names the entry to add.
 
-For SQLG 3.0.1:
-[source,shell]
-----
-lein with-profile +lib-3.0.1 <command>
-----
+=== Supported versions
 
-For SQLG 2.1.6 (legacy):
-[source,shell]
-----
-lein with-profile +lib-2.1.6 <command>
-----
+[cols="1,2,2"]
+|===
+|sqlg |PostgreSQL |H2 (in-memory)
 
-For development with logging enabled:
-[source,shell]
-----
-lein with-profile +dev,+logging,+lib-3.1.1 <command>
-----
+|3.1.6 (default) |tested |tested
+|3.1.1 |tested |tested
+|3.0.4 |tested |tested
+|3.0.1 |tested |tested
+|2.1.6 |tested |tested
+|===
 
-== Supported DBs
-
-. PostgreSQL
-. MySQL
-. MariaDB
-. HSQLDB
-. H2
-. MSSQL
-
-CAUTION: The low-level driver is well tested only with PostgreSQL + C3P0. You are warned.
+Every release must pass this whole table on PostgreSQL before it is published.
 
 == Config
 
-Basic config is represented by `sample.properties`
+Build a configuration from a map:
+
+[source,clojure]
+----
+user=> (require '[sqlg-clj.config :as c])
+user=> (def config (c/db-config {:type "postgresql" :host "localhost" :port 5432 :name "sample" :user "username" :pass "password"}))
+----
+
+or from a complete JDBC URL, which is how you reach H2, HSQLDB and anything else that does not fit `host:port/name`:
+
+[source,clojure]
+----
+user=> (def config (c/db-config {:url "jdbc:h2:mem:sample" :user "sa" :pass ""}))
+----
+
+`:user` and `:pass` are required, because sqlg will not open a data source without them. The password may be an empty string.
+
+The same parameters may live in a properties file such as `sample.properties`:
 
 [source,properties]
 ----
@@ -76,26 +183,16 @@ sample.graph.db.user = username
 sample.graph.db.pass = password
 ----
 
-In order to get it prepared use
-
 [source,clojure]
 ----
-user=> (require '[sqlg-clj.config :as c])
 user=> (def config (-> "sample" c/load-config :sample :graph :db c/db-config))
-----
-
-Same result may be done using EDN config, i.e. directly from your app:
-
-[source,clojure]
-----
-user=> (def config (c/db-config {:port 5432 :pass "password" :user "username" :type "postgresql" :host "localhost" :name "sample"}))
 ----
 
 When the config is ready it may be easily read back
 
 [source,clojure]
 ----
-user=>(c/config->clj config)
+user=> (c/config->clj config)
 {"jdbc.url" "jdbc:postgresql://localhost:5432/sample", "jdbc.username" "username", "jdbc.password" "password"}
 ----
 
@@ -115,9 +212,37 @@ or indirectly
 (def G (c/open-graph config))
 ----
 
-The last method opens a new TinkerGraph with default configuration or open a new Graph instance with the specified configuration.
-The configuration may be a path to a file or a Map of configuration options.
-When gets prepared BaseConfiguration or Configuration object as an argument - returns SqlgGraph.
+`open-graph` also accepts a map of configuration options or a path to a configuration file, which it hands to TinkerPop's `GraphFactory`. Anything else is rejected with an error.
+
+=== Checks before a graph opens
+
+`graph` and `open-graph` check the configuration first and throw an `ex-info` that says what to do. The check covers a `Configuration`, a map, and a properties file of any name; YAML and XML files are passed to `GraphFactory` unchecked. Its `ex-data` carries a `:type`:
+
+[cols="2,3"]
+|===
+|`:type` |Meaning
+
+|`:sqlg-clj.config/missing-config`
+|`jdbc.url`, `jdbc.username` or `jdbc.password` is absent, or `db-config` was given neither `:url` nor all of `:type`, `:host`, `:port` and `:name`. `:key` names what is missing.
+
+|`:sqlg-clj.config/missing-dialect`
+|No dialect on the classpath handles the JDBC URL. The message names the dependency to add; `:dependency` holds it.
+
+|`:sqlg-clj.config/version-mismatch`
+|sqlg-core, the connection pool and the dialect have different versions. `:versions` lists them. Pin them to one version, or pass `{:allow-version-mismatch? true}` as a second argument to `graph` or `open-graph` if the mix is deliberate.
+|===
+
+Helpers for looking at your own classpath:
+
+[source,clojure]
+----
+user=> (c/sqlg-version)
+"3.1.6"
+user=> (c/available-dialects)
+#{:postgresql}
+user=> (c/dialect-dependency :h2)
+{:type :h2, :artifact "org.umlg/sqlg-h2-dialect", :version "3.1.6", :lein "[org.umlg/sqlg-h2-dialect \"3.1.6\"]", :deps-edn "org.umlg/sqlg-h2-dialect {:mvn/version \"3.1.6\"}", :note nil}
+----
 
 === Using
 
@@ -126,6 +251,13 @@ When gets prepared BaseConfiguration or Configuration object as an argument - re
 user=> (require '[sqlg-clj.core :refer :all])
 user=> (-> ^Graph G traversal V (has-label "label"))
 #object[org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.DefaultGraphTraversal 0x3fffba3f "[GraphStep(vertex,[]), HasStep([~label.eq(label)])]"]
+----
+
+Anonymous traversals are written with `__`:
+
+[source,clojure]
+----
+user=> (-> G traversal V (where (__ (out :knows) (has :name "Bob"))))
 ----
 
 === Transactions
@@ -140,7 +272,14 @@ user=> (u/commit! G)
 user=> (u/rollback! G)
 ----
 
-respectively.
+respectively. `with-transaction` does both for you: it commits and returns the value of its body, or rolls back and rethrows whatever the body threw.
+
+[source,clojure]
+----
+user=> (u/with-transaction G
+         (d/add-V G :test {:aa 55}))
+#object[org.umlg.sqlg.structure.SqlgVertex 0x5a1c3cb4 "v[public.test:::16]"]
+----
 
 === Examples
 
@@ -154,7 +293,7 @@ user=> (require '[sqlg-clj.core :refer :all])
 
 user=> (-> G (d/add-V :test {:aa 11 :bb 22}))
 #object[org.umlg.sqlg.structure.SqlgVertex 0x2e5e87e9 "v[public.test:::14]"]
-user=> (-> G (d/add-V :test {:aa 33 :cc 44}))
+user=> (-> G (d/add-V :test :aa 33 :cc 44))
 #object[org.umlg.sqlg.structure.SqlgVertex 0x6ec0ead1 "v[public.test:::15]"]
 user=> (u/commit! G)
 nil
@@ -170,44 +309,51 @@ user=> (map #(value % :cc) vxs)
 (nil 44)
 ----
 
+Properties are given as one map or as key/value pairs. Keys may be keywords or strings. Values go to sqlg untouched, and sqlg does not accept keywords as values: pass `(name :my-keyword)` if you want the string.
+
 ==== dealing with java native structures
 
 [source, clojure]
 ----
-(select->clj ^Graph G traversal V (has-label "my-label") (has "id" #uuid "1622c1fe-41d7-4536-8138-ccfba8385678"))
-;; this returns lazy sequence of keywordized hashmaps
+user=> (require '[sqlg-clj.misc :refer [select->clj]])
+user=> (select->clj ^Graph G traversal V (has-label "my-label") (has "id" #uuid "1622c1fe-41d7-4536-8138-ccfba8385678"))
+;; this returns a lazy sequence of Clojure maps with keyword keys
 ----
 
 === More info
 
 Please, read original documentation https://tinkerpop.apache.org/docs/current/reference[here] and http://sqlg.org[here]
 
+[[migrating-from-0-1-0]]
+== Migrating from 0.1.0
+
+Version 0.1.0 brought sqlg 3.0.1 and all six dialects with it. Version 0.2.0 brings sqlg 3.1.6 and no dialect, so on upgrading you must add one. Until you do, opening a graph fails with a `missing-dialect` error that names the line to add. Choose one of two paths.
+
+New project, or you want the latest sqlg:: Add the 3.1.6 dialect from the table in <<Installation>>.
+
+Existing database created under 0.1.0:: Keep sqlg where it was. Pin `sqlg-core`, `sqlg-c3p0` and your dialect to `3.0.1` as shown in <<staying-on-an-older-sqlg>>, and move to a newer sqlg later, on purpose.
+
+What happens to a 3.0.1 database under 3.1.6 was checked once, on PostgreSQL, with `test/upgrade_check.sh`: sqlg 3.1.6 opened a database created by 3.0.1, read it and wrote to it, and 3.0.1 could still read and write it afterwards. That check used one vertex label and nothing else, so treat it as encouraging, not as a guarantee. Run the script against a disposable copy of your own database to see how yours behaves. Going back to 2.1.6 does not work: a database that sqlg 3.x has opened fails under 2.1.6.
+
+Other changes that can affect existing code:
+
+* `with-transaction` no longer swallows errors. It rolls back and rethrows, and on success it returns the value of its body instead of `nil`.
+* Keyword property values are no longer turned into strings by `add-E` and by `property` with several key/value pairs. sqlg rejects keyword values, so such calls now throw. Pass `(name kw)`.
+* `db-config` needs `:user` and `:pass`; a configuration without them is rejected before sqlg is asked to open it.
+
+See `CHANGELOG.md` for the full list, including the bugs fixed.
+
 == Development
-
-=== Checking for Dependency Updates
-
-This project uses the lein-ancient plugin to check for outdated dependencies. You can run:
-
-[source,shell]
-----
-lein ancient check
-----
-
-To automatically upgrade all outdated dependencies:
-
-[source,shell]
-----
-lein ancient upgrade :interactive
-----
 
 === Project Structure
 
-The project follows standard Clojure conventions:
-
 * `src-clj/` - Source code
+* `test/` - Tests, the all-versions runner and the upgrade check
 * `resources/` - Configuration files
-* `project.clj` - Core project definition (kept clean for publishing)
-* `profiles.clj` - Development profiles and version overrides
+* `project.clj` - Core project definition, with the default sqlg version
+* `profiles.clj` - The test classpath and one `lib-*` profile per supported sqlg version
+
+The `lib-*` profiles exist to test this library against each supported sqlg version. They are not something a project using the library can activate; see <<staying-on-an-older-sqlg>> for that.
 
 === Building
 
@@ -221,50 +367,76 @@ lein repl
 
 # Create a JAR
 lein jar
-
-# Deploy to repositories
-lein deploy
 ----
 
 === Testing
 
-The library includes tests that demonstrate core functionality with examples from this README. Tests are designed to work with a PostgreSQL database.
+One suite runs against two databases.
 
-Setup test database:
+With nothing configured it uses a fresh in-memory H2 database, so it needs no setup:
+
 [source,shell]
 ----
-./test/setup_test_db.sh
+lein test
 ----
 
-Run tests with a specific SQLG version:
+PostgreSQL is the target that matters. Set `SQLG_TEST_HOST` and the suite runs there instead:
+
 [source,shell]
 ----
-# Latest version
-lein with-profile +dev,+logging,+lib-3.1.1 test
-
-# Legacy version
-lein with-profile +dev,+logging,+lib-2.1.6 test
+SQLG_TEST_HOST=localhost SQLG_TEST_USER=myrole lein test
 ----
 
-Run tests with all supported SQLG versions:
+[cols="1,3"]
+|===
+|Variable |Meaning
+
+|`SQLG_TEST_HOST` |Selects PostgreSQL.
+|`SQLG_TEST_PORT` |Default `5432`.
+|`SQLG_TEST_USER` |Required. The role must be allowed to create databases.
+|`SQLG_TEST_PASS` |Default empty.
+|`SQLG_TEST_DB` |Name prefix for the throwaway databases. Default `sqlgtest`.
+|`SQLG_TEST_ADMIN_DB` |An existing database to issue `CREATE DATABASE` and `DROP DATABASE` from. Default `postgres`.
+|===
+
+On PostgreSQL each test namespace gets its own throwaway database, named `<prefix>_<random>`, which the tests create, print the name of, and drop when they finish, pass or fail. No other database on the server is read or written. A run that is killed cannot clean up after itself; find and remove what it left with:
+
+[source,sql]
+----
+SELECT datname FROM pg_database WHERE datname LIKE 'sqlgtest\_%';
+DROP DATABASE sqlgtest_0123456789ab;
+----
+
+Run one supported sqlg version, or all of them:
+
 [source,shell]
 ----
+lein with-profile +lib-3.0.4 test
+
 ./test/run_all_version_tests.sh
 ----
 
-Test environment variables:
+The script reports every version and says plainly when PostgreSQL was not tested.
+
+H2 does not roll back schema changes. A test that creates a label and then rolls back leaves sqlg's view of the schema out of step with the database, so tests commit or let the fixture clean up.
+
+=== Releasing
+
+. Run `./test/run_all_version_tests.sh` with `SQLG_TEST_HOST` set. All five versions must pass on PostgreSQL.
+. Build and deploy with no `lib-*` profile active, so the published pom carries the default sqlg version.
+. Check the pom before deploying: `lein pom`, then confirm `sqlg-core` and `sqlg-c3p0` are managed at 3.1.6 and that the only dialect entries are `test` scope.
+
+=== Checking for Dependency Updates
+
 [source,shell]
 ----
-# Configure test database connection
-export SQLG_TEST_HOST=localhost
-export SQLG_TEST_PORT=5432
-export SQLG_TEST_DB=sqlgtest
-export SQLG_TEST_USER=postgres
-export SQLG_TEST_PASS=postgres
+lein ancient check
 ----
+
+This needs the lein-ancient plugin in your own Leiningen profile.
 
 == License
 
-&copy;2022-2025 Fern Flower Lab
+&copy;2022-2026 Fern Flower Lab
 
 Distributed under the MIT Licence.
