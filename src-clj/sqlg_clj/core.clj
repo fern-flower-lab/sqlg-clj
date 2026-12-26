@@ -587,10 +587,9 @@
   (.project t (util/cast-param k) (util/keywords-to-str-array ks)))
 
 (defmulti properties
-          "Adds an object to the vertex or traversal."
-          (fn
-            ([g _] (class g))
-            ([g] (class g))))
+          "Returns the properties of a traversal's elements or of a vertex,
+          optionally limited to the given keys."
+          (fn [g & _] (class g)))
 
 (defmethod properties GraphTraversal
   [^GraphTraversal t & ks]
@@ -650,9 +649,9 @@
    (if (instance? Pop arg1)
      (if (= (clojure.core/count args) 1)
        (condp instance? (first args)
-         Traversal (.select t ^Traversal (first args))
+         Traversal (.select t ^Pop arg1 ^Traversal (first args))
          (.select t ^Pop arg1 ^String (util/cast-param (first args))))
-       (.select t ^Pop arg1 (util/cast-param (first args)) (util/cast-param (second args)) (util/keywords-to-str-array (take-last 2 args))))
+       (.select t ^Pop arg1 (util/cast-param (first args)) (util/cast-param (second args)) (util/keywords-to-str-array (clojure.core/drop 2 args))))
      (.select t ^String (util/cast-param arg1) (util/cast-param (first args)) (util/keywords-to-str-array (rest args))))))
 
 (defn shortest-path

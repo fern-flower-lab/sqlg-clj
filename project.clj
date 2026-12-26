@@ -1,35 +1,28 @@
-(defproject ai.z7/sqlg-clj "0.1.0"
+(defproject ai.z7/sqlg-clj "0.2.0"
   :description "The SQL Graph with Tinkerpop3 and Clojure"
   :url "https://github.com/fern-flower-lab/sqlg-clj"
   :license {:name "MIT"}
 
-  :managed-dependencies [[org.umlg/sqlg-postgres-dialect "3.0.1"]
-                         [org.umlg/sqlg-hsqldb-dialect "3.0.1"]
-                         [org.umlg/sqlg-h2-dialect "3.0.1"]
-                         [org.umlg/sqlg-mariadb-dialect "3.0.1"]
-                         [org.umlg/sqlg-mysql-dialect "3.0.1"]
-                         [org.umlg/sqlg-mssqlserver-dialect "3.0.1"]
-                         [org.umlg/sqlg-c3p0 "3.0.1"]]
+  ;; The default upstream sqlg version. The lib-* profiles in profiles.clj
+  ;; replace this list to test the other supported versions.
+  ;; Upstream released no MSSQL dialect after 3.0.4.
+  :managed-dependencies [[org.umlg/sqlg-core "3.1.6"]
+                         [org.umlg/sqlg-c3p0 "3.1.6"]
+                         [org.umlg/sqlg-postgres-dialect "3.1.6"]
+                         [org.umlg/sqlg-hsqldb-dialect "3.1.6"]
+                         [org.umlg/sqlg-h2-dialect "3.1.6"]
+                         [org.umlg/sqlg-mariadb-dialect "3.1.6"]
+                         [org.umlg/sqlg-mysql-dialect "3.1.6"]
+                         [org.umlg/sqlg-mssqlserver-dialect "3.0.4"]]
 
-  :dependencies [[org.clojure/clojure "1.11.1"]
-                 [potemkin "0.4.6"]
-                 [org.apache.commons/commons-configuration2 "2.9.0"]
-                 [com.google.guava/guava "31.1-jre"]
-                 [ai.z7/java-properties "1.2.1"]
-
-                 ;; upstream version of the SqlG library
-                 [org.umlg/sqlg-postgres-dialect :exclusions [com.google.guava/guava]]
-                 [org.umlg/sqlg-hsqldb-dialect :exclusions [com.google.guava/guava]]
-                 [org.umlg/sqlg-h2-dialect :exclusions [com.google.guava/guava]]
-                 [org.umlg/sqlg-mariadb-dialect :exclusions [com.google.guava/guava]]
-                 [org.umlg/sqlg-mysql-dialect :exclusions [mysql/mysql-connector-java
-                                                           com.google.guava/guava]]
-                 [org.umlg/sqlg-mssqlserver-dialect :exclusions [com.google.guava/guava]]
-                 [org.umlg/sqlg-c3p0 :exclusions [com.google.guava/guava]]]
+  ;; No database dialect is bundled: users add the one they need.
+  ;; See sqlg-clj.config/dialect-dependency and the README.
+  :dependencies [[org.clojure/clojure "1.12.8"]
+                 [potemkin "0.4.9"]
+                 [org.apache.commons/commons-configuration2 "2.15.1"]
+                 [ai.z7/java-properties "1.2.3"]
+                 [org.umlg/sqlg-core]
+                 [org.umlg/sqlg-c3p0]]
 
   :source-paths ["src-clj"]
-  #_#_:java-source-paths ["src-java"]
-  :provided {:javac-options []}
-  :plugins [[lein-junit "1.1.9"]]
-  :global-vars {*warn-on-reflection* true
-                *assert*             false})
+  :global-vars {*warn-on-reflection* true})

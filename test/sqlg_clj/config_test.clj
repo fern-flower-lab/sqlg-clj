@@ -1,0 +1,157 @@
+(ns sqlg-clj.config-test
+  (:require [clojure.test :refer [deftest is testing]]
+            [sqlg-clj.config :as c]))
+
+(defn- url [m] (get (c/config->clj (c/db-config m)) "jdbc.url"))
+
+(deftest db-config-url-forms
+  (testing "host/port/name parts"
+    (is (= "jdbc:postgresql://localhost:5432/sample"
+           (url {:type "postgresql" :host "localhost" :port 5432 :name "sample" :user "u" :pass "p"})))
+    (is (= "jdbc:postgresql://localhost:5432/sample"
+           (url {:type :postgresql :host "localhost" :port 5432 :name "sample" :user "u" :pass "p"}))))
+  (testing "a complete :url wins over the parts"
+    (is (= "jdbc:h2:mem:x;DB_CLOSE_DELAY=-1"
+           (url {:url "jdbc:h2:mem:x;DB_CLOSE_DELAY=-1" :type "postgresql" :host "ignored" :user "sa" :pass ""}))))
+  (testing "MSSQL uses the sqlserver URL shape"
+    (doseq [t ["mssql" "sqlserver" :mssql]]
+      (is (= "jdbc:sqlserver://db:1433;databaseName=sample"
+             (url {:type t :host "db" :port 1433 :name "sample" :user "u" :pass "p"}))))))
+
+(deftest db-config-credentials
+  (let [m (c/config->clj (c/db-config {:url "jdbc:h2:mem:x" :user "sa" :pass ""}))]
+    (is (= "sa" (get m "jdbc.username")))
+    (is (= "" (get m "jdbc.password")) "empty-string password is kept"))
+  (is (not (contains? (c/config->clj (c/db-config {:url "jdbc:h2:mem:x" :user "sa"})) "jdbc.password"))
+      "a missing password is left out; the pre-flight check reports it later"))
+
+;; Facts these tests rely on, checked on sqlg 2.1.6 and 3.1.6 (2026-12-26):
+;; - org.umlg.sqlg.SqlgPlugin/load throws IllegalStateException "Could not find
+;;   suitable Sqlg plugin for the JDBC URL" when no dialect matches.
+;; - org.umlg.sqlg.structure.ds.JNDIDataSource/isJNDIUrl recognises "jndi:" URLs.
+;; - sqlg-core, sqlg-c3p0 and every dialect jar carry
+;;   META-INF/maven/org.umlg/<artifact>/pom.properties.
+;; The test classpath holds the H2 and PostgreSQL dialects only.
+
+(defn- error-data
+  "Runs f and returns the ex-data of the ExceptionInfo it throws, with the
+   message under :message. Returns nil if nothing is thrown."
+  [f]
+  (try (f) nil
+       (catch clojure.lang.ExceptionInfo e
+         (assoc (ex-data e) :message (ex-message e)))))
+
+(deftest sqlg-version-is-readable
+  (is (re-matches #"\d+\.\d+\.\d+" (c/sqlg-version)))
+  (is (= (c/sqlg-version) (c/artifact-version "sqlg-core")))
+  (is (nil? (c/artifact-version "no-such-artifact"))))
+
+(deftest available-dialects-on-test-classpath
+  (is (= #{:h2 :postgresql} (c/available-dialects))))
+
+(deftest dialect-dependency-shapes
+  (let [d (c/dialect-dependency "postgresql")
+        v (c/sqlg-version)]
+    (is (= :postgresql (:type d)))
+    (is (= "org.umlg/sqlg-postgres-dialect" (:artifact d)))
+    (is (= v (:version d)))
+    (is (= (format "[org.umlg/sqlg-postgres-dialect \"%s\"]" v) (:lein d)))
+    (is (= (format "org.umlg/sqlg-postgres-dialect {:mvn/version \"%s\"}" v) (:deps-edn d)))
+    (is (nil? (:note d))))
+  (is (= :postgresql (:type (c/dialect-dependency :postgres))))
+  (is (= :mssql (:type (c/dialect-dependency "sqlserver"))))
+  (is (= "org.umlg/sqlg-mssqlserver-dialect" (:artifact (c/dialect-dependency :mssql))))
+  (is (thrown? clojure.lang.ExceptionInfo (c/dialect-dependency :oracle))))
+
+(deftest mssql-dependency-follows-the-last-release
+  (with-redefs [c/sqlg-version (constantly "3.1.6")]
+    (let [d (c/dialect-dependency :mssql)]
+      (is (= "3.0.4" (:version d)))
+      (is (re-find #"untested" (:note d)))))
+  (with-redefs [c/sqlg-version (constantly "3.0.1")]
+    (let [d (c/dialect-dependency :mssql)]
+      (is (= "3.0.1" (:version d)))
+      (is (nil? (:note d))))))
+
+(deftest version-mismatch-is-pure
+  (is (nil? (c/version-mismatch {"sqlg-core" "3.1.6" "sqlg-c3p0" "3.1.6" "sqlg-h2-dialect" nil})))
+  (is (nil? (c/version-mismatch {"sqlg-core" nil})))
+  (is (nil? (c/version-mismatch {})))
+  (is (= {"sqlg-core" "3.1.6" "sqlg-c3p0" "3.0.4"}
+         (c/version-mismatch {"sqlg-core" "3.1.6" "sqlg-c3p0" "3.0.4" "sqlg-h2-dialect" nil}))))
+
+(deftest check-config-accepts-valid-h2
+  (let [conf (c/db-config {:url "jdbc:h2:mem:ok" :user "sa" :pass ""})]
+    (is (identical? conf (c/check-config! conf)))))
+
+(deftest check-config-reports-missing-keys
+  (let [d (error-data #(c/check-config! (c/db-config {:url "jdbc:h2:mem:x" :user "sa"})))]
+    (is (= :sqlg-clj.config/missing-config (:type d)))
+    (is (= "jdbc.password" (:key d)))
+    (is (re-find #"jdbc\.password" (:message d))))
+  (let [d (error-data #(c/check-config! (c/db-config {:url "jdbc:h2:mem:x" :pass ""})))]
+    (is (= :sqlg-clj.config/missing-config (:type d)))
+    (is (= "jdbc.username" (:key d))))
+  (let [d (error-data #(c/check-config! (org.apache.commons.configuration2.BaseConfiguration.)))]
+    (is (= :sqlg-clj.config/missing-config (:type d)))
+    (is (= "jdbc.url" (:key d)))))
+
+(deftest check-config-reports-missing-dialect
+  (testing "a database sqlg has a dialect for"
+    (let [d (error-data #(c/check-config! (c/db-config {:url "jdbc:mysql://localhost/x" :user "u" :pass "p"})))]
+      (is (= :sqlg-clj.config/missing-dialect (:type d)))
+      (is (= "jdbc:mysql://localhost/x" (:url d)))
+      (is (= "org.umlg/sqlg-mysql-dialect" (:artifact (:dependency d))))
+      (is (re-find #"New project: add \[org\.umlg/sqlg-mysql-dialect" (:message d)))
+      (is (re-find #"Migrating from 0\.1\.0" (:message d)))))
+  (testing "a database sqlg has no dialect for"
+    (let [d (error-data #(c/check-config! (c/db-config {:url "jdbc:oracle:thin:@h:1521:x" :user "u" :pass "p"})))]
+      (is (= :sqlg-clj.config/missing-dialect (:type d)))
+      (is (nil? (:dependency d)))
+      (is (re-find #"knows no dialect" (:message d))))))
+
+(deftest check-config-reports-version-mismatch
+  (let [conf  (c/db-config {:url "jdbc:h2:mem:x" :user "sa" :pass ""})
+        mixed {"sqlg-core" "3.1.6" "sqlg-c3p0" "3.0.4"}]
+    (with-redefs [c/version-mismatch (constantly mixed)]
+      (let [d (error-data #(c/check-config! conf))]
+        (is (= :sqlg-clj.config/version-mismatch (:type d)))
+        (is (= mixed (:versions d)))
+        (is (re-find #"sqlg-c3p0 3\.0\.4" (:message d)))
+        (is (re-find #":allow-version-mismatch\?" (:message d))))
+      (is (identical? conf (c/check-config! conf {:allow-version-mismatch? true}))))))
+
+(deftest check-config-passes-what-is-really-on-the-classpath
+  (let [seen (atom nil)
+        real c/version-mismatch]
+    (with-redefs [c/version-mismatch (fn [versions] (reset! seen versions) (real versions))]
+      (c/check-config! (c/db-config {:url "jdbc:h2:mem:x" :user "sa" :pass ""})))
+    (is (= #{"sqlg-core" "sqlg-c3p0" "sqlg-h2-dialect"} (set (keys @seen))))
+    (is (= #{(c/sqlg-version)} (set (vals @seen))))))
+
+(deftest check-config-is-best-effort-about-versions
+  (let [conf (c/db-config {:url "jdbc:h2:mem:x" :user "sa" :pass ""})]
+    (with-redefs [c/artifact-version (constantly nil)]
+      (is (nil? (c/sqlg-version)))
+      (is (identical? conf (c/check-config! conf))))))
+
+(deftest check-config-leaves-jndi-alone
+  (let [conf (c/db-config {:url "jndi:java:comp/env/jdbc/graph"})]
+    (is (identical? conf (c/check-config! conf)))))
+
+(deftest graph-runs-the-check
+  (let [d (error-data #(c/graph (c/db-config {:url "jdbc:h2:mem:x" :user "sa"})))]
+    (is (= :sqlg-clj.config/missing-config (:type d))))
+  (let [d (error-data #(c/open-graph (c/db-config {:url "jdbc:mysql://localhost/x" :user "u" :pass "p"})))]
+    (is (= :sqlg-clj.config/missing-dialect (:type d))))
+  (let [d (error-data #(c/open-graph {"gremlin.graph" "org.umlg.sqlg.structure.SqlgGraph"
+                                      "jdbc.url"      "jdbc:h2:mem:x"
+                                      "jdbc.username" "sa"}))]
+    (is (= :sqlg-clj.config/missing-config (:type d)))))
+
+(deftest open-graph-skips-check-for-non-sqlg-maps
+  (with-redefs [c/check-config! (fn [& _] (throw (ex-info "must not run" {})))]
+    (let [thrown (try (c/open-graph {"gremlin.graph" "com.example.NotSqlg"}) nil
+                      (catch Throwable t t))]
+      (is (some? thrown) "GraphFactory rejects the unknown graph class")
+      (is (not= "must not run" (ex-message thrown))))))
