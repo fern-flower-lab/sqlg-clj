@@ -38,6 +38,9 @@
 - `util/inspect-vertex` called a method vertices do not have and always threw.
 - Ten functions in `sqlg-clj.util` had no docstring at runtime.
 - `db-config` built an invalid JDBC URL for MSSQL and for a keyword `:type`.
+- `db-config` threw `NullPointerException`, or built a URL full of `null`s,
+  when `:url` was absent and a part was missing. It now names the missing part.
+- `anon/__select` threw `ClassCastException` when given a single traversal.
 
 ### Added
 
@@ -50,8 +53,13 @@
 - `lib-3.1.6` profile. Every `lib-*` profile now also manages `sqlg-core`.
 - Tests run on in-memory H2 with no setup, or on PostgreSQL in throwaway
   databases. `test/run_all_version_tests.sh` reports every version.
-- `test/upgrade_check.sh` and its recorded result.
-- GitHub Actions workflow: five sqlg versions on PostgreSQL and on H2.
+- `test/upgrade_check.sh`, which shows what happens to a sqlg 3.0.1 database
+  opened by the default sqlg.
+- `open-graph` accepts any `java.util.Map`, checks properties files that
+  configure a SqlgGraph (every file that is not YAML or XML), and rejects
+  unsupported arguments instead of returning `nil`.
+- `db-config` accepts `postgres` and `sqlserver` as other names for the
+  `postgresql` and `mssql` types.
 
 ### Changed
 

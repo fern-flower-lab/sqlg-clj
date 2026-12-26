@@ -395,8 +395,12 @@
 
 (defn __select
   ([arg1]
-   (if (instance? Column arg1)
+   (cond
+     (instance? Column arg1)
      (org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__/select ^Column arg1)
+     (instance? Traversal arg1)
+     (org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__/select ^Traversal arg1)
+     :else
      (org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__/select ^String (util/cast-param arg1))))
   ([arg1 & args]
    (if (instance? Pop arg1)

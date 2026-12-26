@@ -84,15 +84,30 @@
 
 (defn db-fixture
   "A :once fixture. Creates a fresh database, opens the graph, binds *graph*,
-   and afterwards closes the graph and removes the database, pass or fail."
+   and afterwards closes the graph and removes the database, pass or fail.
+
+   A failure to clean up never hides a failure of the tests: it is attached
+   to that failure as a suppressed exception. With no test failure, the
+   clean-up failure is thrown, so a leftover database does not go unnoticed."
   [f]
-  (let [{:keys [config drop!]} (create-db!)]
+  (let [{:keys [config drop!]} (create-db!)
+        failure  (volatile! nil)
+        cleanup! (fn [step]
+                   (try (step)
+                        (catch Throwable t
+                          (if-let [^Throwable earlier @failure]
+                            (.addSuppressed earlier t)
+                            (vreset! failure t)))))]
     (try
       (let [^SqlgGraph graph (c/graph (c/db-config config))]
         (try
           (binding [*graph* graph] (f))
-          (finally (.close graph))))
-      (finally (drop!)))))
+          (catch Throwable t (vreset! failure t))
+          (finally (cleanup! #(.close graph)))))
+      (catch Throwable t (vreset! failure t)))
+    (cleanup! drop!)
+    (when-let [t @failure]
+      (throw t))))
 
 (defn- drop-all! [g]
   (-> g g/traversal g/E g/drop u/iterate!)

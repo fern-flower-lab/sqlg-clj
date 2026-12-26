@@ -170,18 +170,18 @@ or indirectly
 (def G (c/open-graph config))
 ----
 
-`open-graph` also accepts a map of configuration options or a path to a configuration file, which it hands to TinkerPop's `GraphFactory`.
+`open-graph` also accepts a map of configuration options or a path to a configuration file, which it hands to TinkerPop's `GraphFactory`. Anything else is rejected with an error.
 
 === Checks before a graph opens
 
-`graph` and `open-graph` check the configuration first and throw an `ex-info` that says what to do. Its `ex-data` carries a `:type`:
+`graph` and `open-graph` check the configuration first and throw an `ex-info` that says what to do. The check covers a `Configuration`, a map, and a properties file of any name; YAML and XML files are passed to `GraphFactory` unchecked. Its `ex-data` carries a `:type`:
 
 [cols="2,3"]
 |===
 |`:type` |Meaning
 
 |`:sqlg-clj.config/missing-config`
-|`jdbc.url`, `jdbc.username` or `jdbc.password` is absent. `:key` names it.
+|`jdbc.url`, `jdbc.username` or `jdbc.password` is absent, or `db-config` was given neither `:url` nor all of `:type`, `:host`, `:port` and `:name`. `:key` names what is missing.
 
 |`:sqlg-clj.config/missing-dialect`
 |No dialect on the classpath handles the JDBC URL. The message names the dependency to add; `:dependency` holds it.
@@ -291,7 +291,7 @@ New project, or you want the latest sqlg:: Add the 3.1.6 dialect from the table 
 
 Existing database created under 0.1.0:: Keep sqlg where it was. Pin `sqlg-core`, `sqlg-c3p0` and your dialect to `3.0.1` as shown in <<staying-on-an-older-sqlg>>, and move to a newer sqlg later, on purpose.
 
-What happens to a 3.0.1 database under 3.1.6 was checked once, on PostgreSQL, with `test/upgrade_check.sh`: sqlg 3.1.6 opened a database created by 3.0.1, read it and wrote to it, and 3.0.1 could still read and write it afterwards. That check used one vertex label and nothing else, so treat it as encouraging, not as a guarantee; details are in `test/upgrade/RESULT.md`. Going back to 2.1.6 does not work: a database that sqlg 3.x has opened fails under 2.1.6.
+What happens to a 3.0.1 database under 3.1.6 was checked once, on PostgreSQL, with `test/upgrade_check.sh`: sqlg 3.1.6 opened a database created by 3.0.1, read it and wrote to it, and 3.0.1 could still read and write it afterwards. That check used one vertex label and nothing else, so treat it as encouraging, not as a guarantee. Run the script against a disposable copy of your own database to see how yours behaves. Going back to 2.1.6 does not work: a database that sqlg 3.x has opened fails under 2.1.6.
 
 Other changes that can affect existing code:
 

@@ -76,3 +76,6 @@
                                 (g/option (a/__out :anything)))))]
       (is (re-find #"created" s) s)
       (is (re-find #"anything" s) s))))
+
+(deftest anon-select-accepts-a-traversal
+  (is (re-find #"TraversalSelectStep" (str (last-step (a/__select (a/__out :x)))))))

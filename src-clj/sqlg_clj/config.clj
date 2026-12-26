@@ -3,6 +3,7 @@
             [clojure.string :as str]
             [java-properties.core :as jconf])
   (:import (org.apache.commons.configuration2 BaseConfiguration Configuration ConfigurationConverter MapConfiguration)
+           (org.apache.commons.configuration2.builder.fluent Configurations)
            (org.apache.tinkerpop.gremlin.structure Graph)
            (org.umlg.sqlg SqlgPlugin)
            (org.umlg.sqlg.structure SqlgGraph)
@@ -14,13 +15,26 @@
             Delegates to java-properties.core/load-config."}
   load-config jconf/load-config)
 
+(def ^:private type-aliases
+  "Other names accepted for a database type."
+  {:sqlserver :mssql, :postgres :postgresql})
+
 (defn- jdbc-url
-  "Builds a JDBC URL from the parts of a database parameter map."
-  [{:keys [type host port name]}]
-  (let [type (clojure.core/name type)]
-    (if (#{"mssql" "sqlserver"} type)
+  "Builds a JDBC URL from the parts of a database parameter map. Throws a
+   ::missing-config error naming the first part that is absent or blank."
+  [{:keys [type host port name] :as params}]
+  (doseq [part [:type :host :port :name]]
+    (let [value (get params part)]
+      (when (or (nil? value) (and (string? value) (str/blank? value)))
+        (throw (ex-info (format (str "db-config needs either :url (a complete JDBC URL) or all of "
+                                     ":type, :host, :port and :name; %s is missing.")
+                                part)
+                        {:type ::missing-config :key part})))))
+  (let [type (keyword (clojure.core/name type))
+        type (get type-aliases type type)]
+    (if (= :mssql type)
       (format "jdbc:sqlserver://%s:%s;databaseName=%s" host port name)
-      (format "jdbc:%s://%s:%s/%s" type host port name))))
+      (format "jdbc:%s://%s:%s/%s" (clojure.core/name type) host port name))))
 
 (defn db-config
   "Creates a Configuration object from a map of database parameters.
@@ -28,7 +42,9 @@
    Expected keys:
      :url  - Complete JDBC URL, e.g. \"jdbc:h2:mem:sample\". When present it is
              used as is and :type, :host, :port and :name are ignored.
-     :type - Database type, string or keyword (e.g. \"postgresql\", :mssql)
+     :type - Database type, string or keyword (e.g. \"postgresql\", :mssql).
+             postgres and sqlserver are accepted as other names for
+             postgresql and mssql.
      :host - Database host
      :port - Database port
      :name - Database name
@@ -64,8 +80,6 @@
    :hsqldb     {:artifact "sqlg-hsqldb-dialect"      :prefix "jdbc:hsqldb:"     :probe "jdbc:hsqldb:mem:x"}
    :h2         {:artifact "sqlg-h2-dialect"          :prefix "jdbc:h2:"         :probe "jdbc:h2:mem:x"}
    :mssql      {:artifact "sqlg-mssqlserver-dialect" :prefix "jdbc:sqlserver:"  :probe "jdbc:sqlserver://localhost"}})
-
-(def ^:private type-aliases {:sqlserver :mssql, :postgres :postgresql})
 
 (def ^:private last-mssql-version
   "Upstream released no MSSQL dialect after this version."
@@ -125,7 +139,7 @@
      :deps-edn - the entry for deps.edn's :deps
      :note     - a caveat, or nil"
   [type]
-  (let [type' (keyword (name type))
+  (let [type' (when (or (keyword? type) (string? type)) (keyword (name type)))
         type' (get type-aliases type' type')
         {:keys [artifact]} (or (get dialects type')
                                (throw (ex-info (str "sqlg has no dialect for database type " (pr-str type)
@@ -196,7 +210,8 @@
 (defn check-config!
   "Checks a Configuration before a SqlgGraph is opened with it and returns it.
    Throws ex-info, with :type in its ex-data, when:
-     ::missing-config   - jdbc.url, jdbc.username or jdbc.password is absent (:key)
+     ::missing-config   - jdbc.url or jdbc.username is absent or blank, or
+                          jdbc.password is absent (:key)
      ::missing-dialect  - no dialect on the classpath handles the URL (:url, :dependency)
      ::version-mismatch - sqlg-core, the pool and the dialect differ in version (:versions)
 
@@ -211,9 +226,11 @@
      (when (str/blank? url)
        (throw (missing-config "jdbc.url")))
      (when-not (JNDIDataSource/isJNDIUrl url)
-       (doseq [key ["jdbc.username" "jdbc.password"]]
-         (when-not (.containsKey conf key)
-           (throw (missing-config key))))
+       ;; The username must say something; the password may be empty.
+       (when (str/blank? (.getString conf "jdbc.username"))
+         (throw (missing-config "jdbc.username")))
+       (when-not (.containsKey conf "jdbc.password")
+         (throw (missing-config "jdbc.password")))
        (when-not (plugin-for url)
          (throw (missing-dialect url)))
        (when-not allow-version-mismatch?
@@ -247,19 +264,40 @@
    A graph other than SqlgGraph opens only if the configuration names it and
    its library is on the classpath.
 
-   A SqlgGraph configuration given as a Configuration or a map is checked with
-   check-config! first; opts is passed to it. A file path is opened unchecked.
+   A SqlgGraph configuration given as a Configuration, a map or a properties
+   file is checked with check-config! first; opts is passed to it. YAML and
+   XML files (.yaml, .yml, .xml) are handed to GraphFactory unchecked; every
+   other file is read as properties, as GraphFactory itself does.
+
+   Anything else throws ex-info with :type ::unsupported-config.
 
    Returns a Graph instance with the specified configuration."
   ([conf] (open-graph conf nil))
   ([conf opts]
-   (cond
-     (instance? Configuration conf)
-     (graph conf opts)
-     (map? conf)
-     (do
-       (when (= (.getName SqlgGraph) (get conf Graph/GRAPH))
-         (check-config! (MapConfiguration. ^Map conf) opts))
-       (GraphFactory/open ^Map conf))
-     (string? conf)
-     (GraphFactory/open ^String conf))))
+   (let [sqlg? #(= (.getName SqlgGraph) %)]
+     (cond
+       (instance? Configuration conf)
+       (graph conf opts)
+
+       (instance? Map conf)
+       (do
+         (when (sqlg? (get conf Graph/GRAPH))
+           (check-config! (MapConfiguration. ^Map conf) opts))
+         (GraphFactory/open ^Map conf))
+
+       ;; GraphFactory reads YAML and XML files itself; those are not checked.
+       (clojure.core/and (string? conf) (re-find #"(?i)\.(ya?ml|xml)$" conf))
+       (GraphFactory/open ^String conf)
+
+       ;; GraphFactory reads every other file as properties, so do the same
+       ;; here in order to check the configuration before sqlg sees it.
+       (string? conf)
+       (let [^Configuration file-conf (.properties (Configurations.) (io/file conf))]
+         (when (sqlg? (.getString file-conf Graph/GRAPH))
+           (check-config! file-conf opts))
+         (GraphFactory/open file-conf))
+
+       :else
+       (throw (ex-info (str "open-graph needs a Configuration, a map of configuration options or a path to a "
+                            "configuration file; got " (if (nil? conf) "nil" (.getName (class conf))) ".")
+                       {:type ::unsupported-config :value conf}))))))

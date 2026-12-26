@@ -155,3 +155,85 @@
                       (catch Throwable t t))]
       (is (some? thrown) "GraphFactory rejects the unknown graph class")
       (is (not= "must not run" (ex-message thrown))))))
+
+(deftest db-config-reports-missing-parts
+  (testing "no :url and no parts"
+    (let [d (error-data #(c/db-config {:user "u" :pass "p"}))]
+      (is (= :sqlg-clj.config/missing-config (:type d)))
+      (is (= :type (:key d)))
+      (is (re-find #":url" (:message d)))))
+  (testing "some parts"
+    (doseq [[part params] {:host {:type "postgresql" :port 5432 :name "n"}
+                           :port {:type "postgresql" :host "h" :name "n"}
+                           :name {:type "postgresql" :host "h" :port 5432}}]
+      (let [d (error-data #(c/db-config (assoc params :user "u" :pass "p")))]
+        (is (= :sqlg-clj.config/missing-config (:type d)) (str part))
+        (is (= part (:key d))))))
+  (testing "blank parts count as missing"
+    (is (= :host (:key (error-data #(c/db-config {:type "postgresql" :host "" :port 5432 :name "n" :user "u" :pass "p"})))))))
+
+(deftest dialect-dependency-rejects-nil
+  (let [d (error-data #(c/dialect-dependency nil))]
+    (is (some? d) "an ex-info, not a NullPointerException")
+    (is (re-find #"Known types" (:message d)))))
+
+(deftest check-config-rejects-blank-username
+  (let [d (error-data #(c/check-config! (c/db-config {:url "jdbc:h2:mem:x" :user "  " :pass ""})))]
+    (is (= :sqlg-clj.config/missing-config (:type d)))
+    (is (= "jdbc.username" (:key d)))))
+
+(deftest open-graph-handles-java-maps
+  (let [conf (doto (java.util.HashMap.)
+               (.put "gremlin.graph" "org.umlg.sqlg.structure.SqlgGraph")
+               (.put "jdbc.url" "jdbc:h2:mem:x")
+               (.put "jdbc.username" "sa"))
+        d    (error-data #(c/open-graph conf))]
+    (is (= :sqlg-clj.config/missing-config (:type d)) "a java.util.Map is checked like a Clojure map")
+    (is (= "jdbc.password" (:key d)))))
+
+(deftest open-graph-rejects-unsupported-arguments
+  (doseq [bad [42 nil :keyword]]
+    (let [d (error-data #(c/open-graph bad))]
+      (is (= :sqlg-clj.config/unsupported-config (:type d)) (pr-str bad)))))
+
+(defn- properties-file
+  (^java.io.File [content] (properties-file content ".properties"))
+  (^java.io.File [content extension]
+   (doto (java.io.File/createTempFile "sqlg-clj-test" extension)
+     (.deleteOnExit)
+     (spit content))))
+
+(deftest open-graph-checks-properties-files
+  (testing "a SqlgGraph file with no password is rejected before sqlg sees it"
+    (let [file (properties-file (str "gremlin.graph=org.umlg.sqlg.structure.SqlgGraph\n"
+                                     "jdbc.url=jdbc:h2:mem:fromfile1\n"
+                                     "jdbc.username=sa\n"))
+          d    (error-data #(c/open-graph (.getPath file)))]
+      (is (= :sqlg-clj.config/missing-config (:type d)))
+      (is (= "jdbc.password" (:key d)))))
+  (testing "a complete SqlgGraph file opens"
+    (let [file  (properties-file (str "gremlin.graph=org.umlg.sqlg.structure.SqlgGraph\n"
+                                      "jdbc.url=jdbc:h2:mem:fromfile2\n"
+                                      "jdbc.username=sa\n"
+                                      "jdbc.password=\n"))
+          graph (c/open-graph (.getPath file))]
+      (try
+        (is (instance? org.umlg.sqlg.structure.SqlgGraph graph))
+        (finally (.close ^org.umlg.sqlg.structure.SqlgGraph graph))))))
+
+(deftest open-graph-checks-files-with-any-properties-style-extension
+  ;; GraphFactory reads every file that is not YAML or XML as properties.
+  (doseq [extension [".conf" ".cfg" ".PROPERTIES" ""]]
+    (let [file (properties-file (str "gremlin.graph=org.umlg.sqlg.structure.SqlgGraph\n"
+                                     "jdbc.url=jdbc:h2:mem:anyext\n"
+                                     "jdbc.username=sa\n")
+                                extension)
+          d    (error-data #(c/open-graph (.getPath file)))]
+      (is (= :sqlg-clj.config/missing-config (:type d)) (pr-str extension))
+      (is (= "jdbc.password" (:key d))))))
+
+(deftest db-config-accepts-type-aliases
+  (doseq [t ["postgres" :postgres "postgresql" :postgresql]]
+    (is (= "jdbc:postgresql://h:5432/n"
+           (url {:type t :host "h" :port 5432 :name "n" :user "u" :pass "p"}))
+        (pr-str t))))
