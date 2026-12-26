@@ -3,7 +3,8 @@
   (:import (org.umlg.sqlg.structure SqlgGraph)
            (org.apache.tinkerpop.gremlin.process.traversal.dsl.graph GraphTraversalSource)
            (org.umlg.sqlg.structure.topology Topology VertexLabel IndexType EdgeLabel)
-           (org.apache.tinkerpop.gremlin.structure Edge T Vertex)))
+           (org.apache.tinkerpop.gremlin.structure Edge T Vertex)
+           (java.util Map)))
 
 (defn topology ^GraphTraversalSource [^SqlgGraph g]
   (.topology g))
@@ -32,11 +33,14 @@
 
 (def ensureIdx ensure-Idx)
 
-(defn ensure-E ^EdgeLabel
-  ([^VertexLabel vl-from ^VertexLabel vl-to label]
-   (.ensureEdgeLabelExist vl-from vl-to ^String (util/cast-param label)))
-  ([^VertexLabel vl-from ^VertexLabel vl-to label m]
-   (.ensureEdgeLabelExist vl-from vl-to ^String (util/cast-param label) (util/map->native m))))
+(defn ensure-E
+  "Ensures an edge label exists from one vertex label to another and returns
+   it. m is an optional map of property name to sqlg property type
+   (PropertyDefinition on sqlg 3.x, PropertyType on 2.x)."
+  (^EdgeLabel [^VertexLabel vl-from ^VertexLabel vl-to label]
+   (.ensureEdgeLabelExist vl-from ^String (util/cast-param label) vl-to))
+  (^EdgeLabel [^VertexLabel vl-from ^VertexLabel vl-to label m]
+   (.ensureEdgeLabelExist vl-from ^String (util/cast-param label) vl-to ^Map (util/map->native m))))
 
 (def ensureE ensure-E)
 

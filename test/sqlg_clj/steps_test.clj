@@ -61,3 +61,18 @@
   (testing "anon"
     (let [s (str (last-step (a/__property :a 1 :b :kw)))]
       (is (re-find #"b=\[:kw\]" s) s))))
+
+(deftest option-adds-branches
+  (testing "with a pick token, on a choose step"
+    (let [s (str (last-step (-> (t)
+                                (g/choose (a/__label))
+                                (g/option "person" (a/__out :created)))))]
+      (is (re-find #"person" s) s)
+      (is (re-find #"created" s) s)))
+  (testing "without a pick token, on a branch step"
+    (let [s (str (last-step (-> (t)
+                                (g/branch (a/__label))
+                                (g/option "person" (a/__out :created))
+                                (g/option (a/__out :anything)))))]
+      (is (re-find #"created" s) s)
+      (is (re-find #"anything" s) s))))

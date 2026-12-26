@@ -33,6 +33,9 @@
 - `anon/__property` took a single collection argument, so normal calls failed
   with an arity error.
 - `util/cast-every-other-param` converted values as well as keys.
+- `data/ensure-E` passed its arguments to sqlg in the wrong order, so both
+  arities threw.
+- `util/inspect-vertex` called a method vertices do not have and always threw.
 - Ten functions in `sqlg-clj.util` had no docstring at runtime.
 - `db-config` built an invalid JDBC URL for MSSQL and for a keyword `:type`.
 
@@ -55,3 +58,4 @@
 - Clojure 1.12.8, potemkin 0.4.9, commons-configuration2 2.15.1,
   java-properties 1.2.3. The explicit Guava dependency is gone.
 - `*assert*` is no longer disabled by the build.
+- The library compiles with no reflection warnings.

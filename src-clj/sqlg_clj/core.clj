@@ -525,10 +525,17 @@
    (.not t not-traversal)))
 
 (defn option
-  ([^GraphTraversal t opt-traversal]
+  "Adds a branch to the preceding choose, branch or union step. With a pick
+   token the branch is taken for that token; without one it always applies."
+  ([^GraphTraversal t ^Traversal opt-traversal]
    (.option t opt-traversal))
-  ([^GraphTraversal t pick-token opt-traversal]
-   (.option t pick-token opt-traversal)))
+  ([^GraphTraversal t pick-token opt]
+   (if (instance? Traversal opt)
+     (.option t ^Object pick-token ^Traversal opt)
+     ;; Newer TinkerPop versions also accept a Map here (for merge steps).
+     ;; That overload does not exist on the oldest supported version, so it
+     ;; is looked up at run time instead of being compiled in.
+     (clojure.lang.Reflector/invokeInstanceMethod t "option" (object-array [pick-token opt])))))
 
 (defn optional
   ([^GraphTraversal t opt-traversal]

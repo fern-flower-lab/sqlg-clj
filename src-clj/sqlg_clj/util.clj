@@ -1,6 +1,7 @@
 (ns sqlg-clj.util
   (:import (java.util.function Function Consumer Predicate BiPredicate BiFunction BinaryOperator UnaryOperator Supplier)
            (org.apache.tinkerpop.gremlin.process.traversal Traversal)
+           (org.apache.tinkerpop.gremlin.structure Element Property)
            (org.umlg.sqlg.structure SqlgGraph)
            (clojure.lang PersistentArrayMap)
            (java.util Map HashMap)))
@@ -169,15 +170,16 @@
     (test [this a b] (f a b))))
 
 (defn inspect-vertex
-  "Development helper: Prints the properties of a vertex in a readable form.
-   
+  "Development helper: Prints the id, label and properties of a vertex (or
+   any other graph element) in a readable form.
+
    Parameters:
      v - The vertex to inspect
-   
+
    Returns the vertex for chaining."
-  [v]
+  [^Element v]
   (println "Vertex:" (.id v) "Label:" (.label v))
   (println "Properties:")
-  (doseq [[k val] (into {} (.valueMap v))]
-    (println " " k "=" (if (vector? val) (first val) val)))
+  (doseq [^Property p (sort-by #(.key ^Property %) (iterator-seq (.properties v (make-array String 0))))]
+    (println " " (.key p) "=" (.value p)))
   v)
