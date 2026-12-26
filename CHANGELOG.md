@@ -50,6 +50,8 @@
 - `graph` and `open-graph` check the configuration first and report a missing
   key, a missing dialect or mismatched sqlg versions. Both take an options
   map; `{:allow-version-mismatch? true}` skips the version comparison.
+- The missing-dialect and version-mismatch errors give their advice for
+  Leiningen and for deps.edn. The README has a section for deps.edn users.
 - `lib-3.1.6` profile. Every `lib-*` profile now also manages `sqlg-core`.
 - Tests run on in-memory H2 with no setup, or on PostgreSQL in throwaway
   databases. `test/run_all_version_tests.sh` reports every version.

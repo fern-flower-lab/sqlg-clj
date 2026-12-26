@@ -192,17 +192,19 @@
 (defn- missing-dialect [url]
   (let [dependency (some-> (url->type url) dialect-dependency)]
     (ex-info (if dependency
-               (format (str "No sqlg dialect on the classpath for %s. New project: add %s. "
+               (format (str "No sqlg dialect on the classpath for %s. New project: add %s (Leiningen) "
+                            "or %s (deps.edn). "
                             "Existing database created with sqlg-clj 0.1.0 (sqlg 3.0.1): pin sqlg-core, sqlg-c3p0 "
                             "and the dialect to 3.0.1 first, then upgrade sqlg on purpose. "
                             "See README, \"Migrating from 0.1.0\".")
-                       url (:lein dependency))
+                       url (:lein dependency) (:deps-edn dependency))
                (format "No sqlg dialect on the classpath for %s, and sqlg-clj knows no dialect for this database." url))
              {:type ::missing-dialect :url url :dependency dependency})))
 
 (defn- mismatched-versions [versions]
   (ex-info (format (str "The sqlg artifacts on the classpath have different versions: %s. "
-                        "Pin all of them to one version in your project, "
+                        "Pin all of them to one version in your project "
+                        "(Leiningen: list them in :managed-dependencies; deps.edn: list them as top-level :deps), "
                         "or pass {:allow-version-mismatch? true} if the mix is deliberate.")
                    (str/join ", " (map (fn [[artifact version]] (str artifact " " version)) (sort versions))))
            {:type ::version-mismatch :versions versions}))

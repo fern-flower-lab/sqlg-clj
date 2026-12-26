@@ -103,7 +103,10 @@
       (is (= "jdbc:mysql://localhost/x" (:url d)))
       (is (= "org.umlg/sqlg-mysql-dialect" (:artifact (:dependency d))))
       (is (re-find #"New project: add \[org\.umlg/sqlg-mysql-dialect" (:message d)))
-      (is (re-find #"Migrating from 0\.1\.0" (:message d)))))
+      (is (re-find #"Migrating from 0\.1\.0" (:message d)))
+      (testing "the dependency is shown for Leiningen and for deps.edn"
+        (is (re-find #"\[org\.umlg/sqlg-mysql-dialect \"[\d.]+\"\] \(Leiningen\)" (:message d)))
+        (is (re-find #"org\.umlg/sqlg-mysql-dialect \{:mvn/version \"[\d.]+\"\} \(deps\.edn\)" (:message d))))))
   (testing "a database sqlg has no dialect for"
     (let [d (error-data #(c/check-config! (c/db-config {:url "jdbc:oracle:thin:@h:1521:x" :user "u" :pass "p"})))]
       (is (= :sqlg-clj.config/missing-dialect (:type d)))
@@ -118,7 +121,10 @@
         (is (= :sqlg-clj.config/version-mismatch (:type d)))
         (is (= mixed (:versions d)))
         (is (re-find #"sqlg-c3p0 3\.0\.4" (:message d)))
-        (is (re-find #":allow-version-mismatch\?" (:message d))))
+        (is (re-find #":allow-version-mismatch\?" (:message d)))
+        (testing "the pinning advice covers Leiningen and deps.edn"
+          (is (re-find #":managed-dependencies" (:message d)))
+          (is (re-find #"deps\.edn" (:message d)))))
       (is (identical? conf (c/check-config! conf {:allow-version-mismatch? true}))))))
 
 (deftest check-config-passes-what-is-really-on-the-classpath

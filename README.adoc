@@ -26,9 +26,11 @@ With deps.edn:
 
 [source,clojure]
 ----
-ai.z7/sqlg-clj {:mvn/version "0.2.0"}
-org.umlg/sqlg-postgres-dialect {:mvn/version "3.1.6"}
+{:deps {ai.z7/sqlg-clj                 {:mvn/version "0.2.0"}
+        org.umlg/sqlg-postgres-dialect {:mvn/version "3.1.6"}}}
 ----
+
+There is more for deps.edn users in <<using-deps-edn>>.
 
 The library brings sqlg 3.1.6 and its C3P0 connection pool. The dialect is yours to choose:
 
@@ -91,9 +93,49 @@ The library works with sqlg 2.1.6, 3.0.1, 3.0.4, 3.1.1 and 3.1.6. If your projec
                [org.umlg/sqlg-postgres-dialect]]
 ----
 
-With deps.edn, list `org.umlg/sqlg-core`, `org.umlg/sqlg-c3p0` and the dialect at that version as top-level dependencies.
+With deps.edn, list all three as top-level dependencies; see <<using-deps-edn>>.
 
 sqlg 2.1.6 declares Guava as an open version range. Pin it too, for example `[com.google.guava/guava "31.1-jre"]`, to keep your builds repeatable.
+
+[[using-deps-edn]]
+=== Using deps.edn
+
+Everything above works with the Clojure CLI. The helper functions and the error messages give the deps.edn form of each dependency next to the Leiningen one:
+
+[source,clojure]
+----
+user=> (:deps-edn (c/dialect-dependency :postgresql))
+"org.umlg/sqlg-postgres-dialect {:mvn/version \"3.1.6\"}"
+----
+
+To stay on an older sqlg, name `sqlg-core`, `sqlg-c3p0` and the dialect at that version at the top level of `:deps`. Top-level dependencies always win over the versions a library brings, so nothing else is needed:
+
+[source,clojure]
+----
+{:deps {ai.z7/sqlg-clj                 {:mvn/version "0.2.0"}
+        org.umlg/sqlg-core             {:mvn/version "3.0.4"}
+        org.umlg/sqlg-c3p0             {:mvn/version "3.0.4"}
+        org.umlg/sqlg-postgres-dialect {:mvn/version "3.0.4"}}}
+----
+
+On sqlg 2.1.6 add `com.google.guava/guava {:mvn/version "31.1-jre"}` to that list as well.
+
+Aliases let one project use different databases, for example PostgreSQL in production and in-memory H2 for tests:
+
+[source,clojure]
+----
+{:deps    {ai.z7/sqlg-clj {:mvn/version "0.2.0"}}
+ :aliases {:postgres {:extra-deps {org.umlg/sqlg-postgres-dialect {:mvn/version "3.1.6"}}}
+           :h2       {:extra-deps {org.umlg/sqlg-h2-dialect {:mvn/version "3.1.6"}}}}}
+----
+
+[source,shell]
+----
+clojure -M:postgres -m my.app
+clojure -M:h2 -m my.app-test
+----
+
+Start without an alias and opening a graph fails with the `missing-dialect` error, which names the entry to add.
 
 === Supported versions
 
